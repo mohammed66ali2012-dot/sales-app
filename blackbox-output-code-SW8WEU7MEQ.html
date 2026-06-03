@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تتبع مبيعات الموظفين</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: Tahoma, Arial, sans-serif; }
+        body { background: #f0f2f5; min-height: 100vh; }
+        
+        .login-screen, .main-screen, .add-screen { display: none; padding: 20px; }
+        .login-screen.active, .main-screen.active, .add-screen.active { display: block; }
+        
+        h1 { text-align: center; color: #1a73e8; margin-bottom: 20px; }
+        
+        .login-box { max-width: 300px; margin: 50px auto; background: white; padding: 30px; border-radius: 15px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        input, select { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ddd; border-radius: 8px; font-size: 16px; }
+        button { width: 100%; padding: 12px; background: #1a73e8; color: white; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; }
+        button:hover { background: #1557b0; }
+        
+        .employee-card { background: white; padding: 20px; margin: 10px 0; border-radius: 12px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); cursor: pointer; transition: transform 0.2s; }
+        .employee-card:hover { transform: scale(1.02); }
+        .employee-name { font-size: 20px; font-weight: bold; color: #333; }
+        .employee-balance { color: #34a853; font-size: 18px; text-align: left; }
+        
+        .customers-list { background: white; border-radius: 12px; margin-top: 20px; }
+        .customer-item { padding: 15px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; }
+        .customer-name { font-weight: bold; }
+        .customer-amount { color: #34a853; }
+        
+        .back-btn { background: #666; margin-bottom: 15px; }
+        .save-btn { background: #34a853; margin-top: 15px; }
+        
+        .total-box { background: #e8f5e9; padding: 15px; border-radius: 8px; text-align: center; margin-top: 15px; }
+        .total-amount { font-size: 24px; color: #34a853; font-weight: bold; }
+        
+        .stats-btn { background: #fbbc04; color: #333; margin-top: 10px; }
+        
+        .data-display { display: none; background: white; padding: 20px; margin: 20px 0; border-radius: 12px; }
+        .data-display.show { display: block; }
+    </style>
+</head>
+<body>
+
+<!-- شاشة تسجيل الدخول -->
+<div class="login-screen active">
+    <div class="login-box">
+        <h1>تسجيل الدخول</h1>
+        <input type="text" id="username" placeholder="اسم المستخدم">
+        <input type="password" id="password" placeholder="كلمة المرور">
+        <button onclick="login()">دخول</button>
+        <p style="text-align:center; margin-top:15px; color:#666;">للمدير: admin / 1234</p>
+    </div>
+</div>
+
+<!-- الشاشة الرئيسية للموظف -->
+<div class="main-screen">
+    <h1>مرحباً <span id="welcome-name"></span></h1>
+    
+    <div class="total-box">
+        <p>رصيدك الحالي:</p>
+        <p class="total-amount"><span id="my-balance">0</span> دينار</p>
+    </div>
+    
+    <button onclick="showAddScreen()">+ إضافة زبون جديد</button>
+    
+    <h3 style="margin-top:20px;">قائمة زبائنك:</h3>
+    <div class="customers-list" id="my-customers"></div>
+</div>
+
+<!-- شاشة إضافة زبون -->
+<div class="add-screen">
+    <h1>إضافة زبون جديد</h1>
+    <input type="text" id="customer-name" placeholder="اسم الزبون">
+    <p style="color:#34a853; text-align:center; margin:10px 0;">السعر: 6000 دينار</p>
+    <button class="save-btn" onclick="saveCustomer()">حفظ</button>
+    <button class="back-btn" onclick="showMainScreen()">رجوع</button>
+</div>
+
+<script>
+const PRICE = 6000;
+let currentUser = null;
+
+// بيانات الموظفين (يمكن تغييرها)
+const employees = {
+    'احمد': { password: '1234', balance: 30000, customers: ['محمد', 'علي', 'سعيد', 'حاتم', ' كريم'] },
+    'محمد': { password: '5678', balance: 12000, customers: [' Ahmad', 'Ali'] },
+    'مدير': { password: 'admin123', isAdmin: true }
+};
+
+// تحميل البيانات من التخزين المحلي
+function loadData() {
+    const saved = localStorage.getItem('salesData');
+    if (saved) {
+        Object.assign(employees, JSON.parse(saved));
+    }
+}
+
+// حفظ البيانات
+function saveData() {
+    localStorage.setItem('salesData', JSON.stringify(employees));
+}
+
+// تسجيل الدخول
+function login() {
+    const user = document.getElementById('username').value;
+    const pass = document.getElementById('password').value;
+    
+    if (employees[user] && employees[user].password === pass) {
+        currentUser = user;
+        loadData();
+        
+        if (employees[user].isAdmin) {
+            showAdminScreen();
+        } else {
+            showMainScreen();
+        }
+    } else {
+        alert('اسم المستخدم أو كلمة المرور خطأ');
+    }
+}
+
+// شاشة المدير
+function showAdminScreen() {
+    document.querySelectorAll('.login-screen, .main-screen, .add-screen').forEach(s => s.classList.remove('active'));
+    
+    let html = '<h1>لوحة تحكم المدير</h1>';
+    
+    for (let name in employees) {
+        if (!employees[name].isAdmin) {
+            const emp = employees[name];
+            html += `
+            <div class="employee-card">
+                <div class="employee-name">${name}</div>
+                <div class="employee-balance">${emp.balance} دينار</div>
+                <div style="color:#666; margin-top:5px;">عدد الزبائن: ${emp.customers.length}</div>
+                <div style="color:#999; font-size:12px; margin-top:10px;">${emp.customers.join(' - ')}</div>
+            </div>`;
+        }
+    }
+    
+    html += '<button onclick="exportData()">تصدير البيانات</button>';
+    html += '<button onclick="resetData()">إعادة تعيين البيانات</button>';
+    html += '<button onclick="logout()">تسجيل خروج</button>';
+    
+    const div = document.createElement('div');
+    div.className = 'main-screen active';
+    div.innerHTML = html;
+    document.body.insertBefore(div, document.body.firstChild);
+}
+
+// شاشة الموظف الرئيسية
+function showMainScreen() {
+    document.querySelectorAll('.login-screen, .main-screen, .add-screen').forEach(s => s.classList.remove('active'));
+    document.querySelector('.main-screen').classList.add('active');
+    
+    document.getElementById('welcome-name').textContent = currentUser;
+    document.getElementById('my-balance').textContent = employees[currentUser].balance;
+    
+    const customers = employees[currentUser].customers;
+    const list = document.getElementById('my-customers');
+    list.innerHTML = customers.length ? customers.map(c => `
+        <div class="customer-item">
+            <span class="customer-name">${c}</span>
+            <span class="customer-amount">6000</span>
+        </div>
+    `).join('') : '<p style="padding:15px; text-align:center; color:#666;">لا توجد زبائن مسجلة</p>';
+}
+
+// إضافة زبون
+function showAddScreen() {
+    document.querySelectorAll('.login-screen, .main-screen, .add-screen').forEach(s => s.classList.remove('active'));
+    document.querySelector('.add-screen').classList.add('active');
+    document.getElementById('customer-name').value = '';
+}
+
+function saveCustomer() {
+    const customerName = document.getElementById('customer-name').value.trim();
+    if (!customerName) {
+        alert('الرجاء إدخال اسم الزبون');
+        return;
+    }
+    
+    employees[currentUser].customers.push(customerName);
+    employees[currentUser].balance += PRICE;
+    saveData();
+    
+    alert('تم إضافة الزبون بنجاح! +6000 دينار');
+    showMainScreen();
+}
+
+// تصدير البيانات
+function exportData() {
+    let data = 'اسم الموظف\tالرصيد\tعدد الزبائن\tالزبائن\n';
+    for (let name in employees) {
+        if (!employees[name].isAdmin) {
+            const emp = employees[name];
+            data += `${name}\t${emp.balance}\t${emp.customers.length}\t${emp.customers.join(', ')}\n`;
+        }
+    }
+    
+    const blob = new Blob([data], { type: 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'بيانات_المبيعات.txt';
+    a.click();
+}
+
+// إعادة تعيين البيانات
+function resetData() {
+    if (confirm('هل أنت متأكد من إعادة تعيين جميع البيانات؟')) {
+        localStorage.removeItem('salesData');
+        location.reload();
+    }
+}
+
+// تسجيل خروج
+function logout() {
+    currentUser = null;
+    location.reload();
+}
+
+// بدء التطبيق
+loadData();
+</script>
+
+</body>
+</html>
